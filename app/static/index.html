@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17352d">
+  <title>OptRoute Dispatcher</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/dispatcher" aria-label="OptRoute home">
+        <span class="brand-mark">OR</span>
+        <span><strong>OptRoute</strong><small>Dispatcher</small></span>
+      </a>
+      <div class="topbar-meta">
+        <span class="environment-pill"><i></i> Demo operation</span>
+        <span class="local-date" id="header-date"></span>
+        <button class="button button-quiet hidden" id="logout-button" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="login-card" id="login-panel">
+        <div class="eyebrow">Operations workspace</div>
+        <h1>Sign in to dispatch</h1>
+        <p class="muted">Use the demo dispatcher account listed in the project README.</p>
+        <form id="login-form" class="stack-form">
+          <label>Email<input id="email-input" type="email" autocomplete="username" required value="dispatcher@optroute.demo"></label>
+          <label>Password<input id="password-input" type="password" autocomplete="current-password" required></label>
+          <button class="button button-primary" type="submit">Sign in</button>
+          <p class="form-message" id="login-message" role="status"></p>
+        </form>
+      </section>
+
+      <section id="dispatcher-app" class="hidden">
+        <div class="welcome-row">
+          <div>
+            <div class="eyebrow">Daily operations · Hyderabad demo</div>
+            <h1>Morning dispatch</h1>
+            <p class="muted" id="welcome-copy">Review capacity, generate a plan, and resolve exceptions.</p>
+          </div>
+          <div class="date-control">
+            <label for="delivery-date">Delivery date</label>
+            <input id="delivery-date" type="date">
+            <button class="button button-secondary" id="refresh-button" type="button">Refresh</button>
+          </div>
+        </div>
+
+        <div class="notice notice-synthetic" id="synthetic-notice">
+          <span class="notice-icon">ⓘ</span>
+          <div><strong>Test routing provider</strong><p>Routes use virtual distance and time values. They do not describe Hyderabad roads or live ETAs.</p></div>
+        </div>
+
+        <section class="metric-grid" aria-label="Delivery summary">
+          <article class="metric-card"><span>Orders</span><strong id="metric-orders">—</strong><small id="metric-order-note">Selected delivery date</small></article>
+          <article class="metric-card"><span>Riders available</span><strong id="metric-riders">—</strong><small>Registered for selected slots</small></article>
+          <article class="metric-card"><span>Warehouses</span><strong id="metric-warehouses">—</strong><small>Active service locations</small></article>
+          <article class="metric-card metric-alert"><span>Attention needed</span><strong id="metric-attention">—</strong><small>Unassigned orders in latest plan</small></article>
+        </section>
+
+        <section class="panel plan-launch-panel">
+          <div class="panel-heading">
+            <div><div class="eyebrow">Planning</div><h2>Build a delivery plan</h2></div>
+            <span class="status-chip" id="planning-status">Ready</span>
+          </div>
+          <p class="muted">Lock eligible draft orders after the configured 10 PM cutoff, then run constrained planning for this date.</p>
+          <div class="action-row">
+            <button class="button button-primary" id="plan-button" type="button">Lock orders and optimize</button>
+            <span class="inline-message" id="planning-message" role="status"></span>
+          </div>
+          <div class="progress-track hidden" id="planning-progress"><span></span></div>
+        </section>
+
+        <div class="content-grid">
+          <section class="panel">
+            <div class="panel-heading"><div><div class="eyebrow">Coverage</div><h2>Areas &amp; warehouses</h2></div><span class="subtle-tag" id="coverage-count">— areas</span></div>
+            <div id="coverage-table" class="table-wrap"><p class="empty-state">Loading coverage…</p></div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><div class="eyebrow">Rider capacity</div><h2>Availability by slot</h2></div><span class="subtle-tag" id="rider-count">— riders</span></div>
+            <div id="rider-list" class="rider-list"><p class="empty-state">Loading riders…</p></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">Orders</div><h2>Delivery queue</h2></div><span class="subtle-tag" id="queue-count">— orders</span></div>
+          <div id="orders-table" class="table-wrap"><p class="empty-state">Loading orders…</p></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading"><div><div class="eyebrow">History</div><h2>Plan versions</h2></div><span class="subtle-tag">Compare saved results</span></div>
+          <div id="versions-table" class="table-wrap"><p class="empty-state">No saved plans for this date.</p></div>
+        </section>
+
+        <section class="panel plan-detail-panel hidden" id="plan-detail-panel">
+          <div class="panel-heading plan-detail-heading">
+            <div><div class="eyebrow">Selected plan</div><h2 id="plan-title">Plan details</h2><p class="muted" id="plan-subtitle"></p></div>
+            <div class="plan-actions"><span class="status-chip" id="plan-state"></span><button class="button button-primary hidden" id="approve-button" type="button">Approve plan</button></div>
+          </div>
+          <div id="plan-metrics" class="plan-metric-strip"></div>
+          <div id="unassigned-list" class="exception-list"></div>
+          <div id="route-list" class="route-list"></div>
+        </section>
+        <div class="toast" id="toast" role="status"></div>
+      </section>
+    </main>
+    <footer><span>OptRoute · Hackathon foundation</span><span>Times shown in Asia/Kolkata · Currency INR</span></footer>
+  </div>
+</body>
+</html>

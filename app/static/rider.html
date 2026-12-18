@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en-IN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17352d"><title>OptRoute Rider</title>
+  <link rel="stylesheet" href="/static/rider.css"><script src="/static/rider.js" defer></script>
+</head><body><main class="shell">
+  <header><a class="brand" href="/rider">OptRoute <span>RIDER</span></a><button id="signout" class="quiet hidden">Sign out</button></header>
+  <section id="login" class="card login"><p class="eyebrow">DELIVERY WORKSPACE</p><h1>Rider sign in</h1>
+    <form id="login-form"><label>Email<input id="email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button><p id="login-message" class="message" role="status"></p></form></section>
+  <section id="workspace" class="hidden"><div class="intro"><div><p class="eyebrow">TODAY'S ROUTES</p><h1 id="hello">Your delivery plan</h1><p class="muted">Stop addresses and navigation are provided for this assigned route.</p></div><label class="date">Delivery date<input id="delivery-date" type="date"></label></div>
+    <div id="routes"></div><p id="status" class="message" role="status"></p></section>
+</main></body></html>

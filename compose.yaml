@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-optroute}
+      POSTGRES_USER: ${POSTGRES_USER:-optroute}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-optroute_local}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - optroute_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-optroute} -d ${POSTGRES_DB:-optroute}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-optroute}:${POSTGRES_PASSWORD:-optroute_local}@db:5432/${POSTGRES_DB:-optroute}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+  test:
+    profiles: ["test"]
+    build:
+      context: .
+      args:
+        INSTALL_DEV: "true"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-optroute}:${POSTGRES_PASSWORD:-optroute_local}@db:5432/${POSTGRES_DB:-optroute}
+    volumes:
+      - .:/app
+    command: ["sh", "-c", "alembic upgrade head && pytest -q -p no:cacheprovider"]
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  optroute_db:
