@@ -1,7 +1,16 @@
 import asyncio
 
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from app.database import Base
+from app.main import app
 from app.models import UserRole
 from app.realtime import Client, ConnectionManager
+from app.security import create_access_token
 
 
 class FakeSocket:
@@ -29,3 +38,30 @@ def test_realtime_events_are_scoped_by_role_and_order():
     assert len(customer.messages) == 1
     assert unrelated_customer.messages == []
     assert customer.messages[0]["type"] == "gps.position"
+
+
+def test_websocket_auth_token_is_sent_in_first_frame_not_url(tmp_path, monkeypatch):
+    from app.models import User
+    import app.realtime as realtime
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'realtime.db'}")
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine, expire_on_commit=False)
+    with sessions.begin() as db:
+        db.add(User(id="qa-dispatcher", email="ws@example.invalid", full_name="WS QA",
+                    password_hash="unused", role=UserRole.DISPATCHER.value))
+    monkeypatch.setattr(realtime, "SessionLocal", sessions)
+    token, _ = create_access_token("qa-dispatcher", UserRole.DISPATCHER.value)
+
+    try:
+        with TestClient(app) as client:
+            # Query-string credentials are ignored and cannot authenticate a socket.
+            with pytest.raises(WebSocketDisconnect):
+                with client.websocket_connect(f"/api/v1/ws?token={token}") as socket:
+                    socket.send_json({})
+            # The same bearer credential works in the initial frame.
+            with client.websocket_connect("/api/v1/ws") as socket:
+                socket.send_json({"token": token})
+                assert socket.receive_json() == {"type": "connection.ready", "data": {"role": "dispatcher"}}
+    finally:
+        engine.dispose()

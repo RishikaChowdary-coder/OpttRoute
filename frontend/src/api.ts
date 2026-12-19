@@ -28,6 +28,9 @@ async function request<T>(path: string, token?: string, init: RequestInit = {}):
     },
   })
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      window.dispatchEvent(new Event('optrroute:session-expired'))
+    }
     let detail = `Request failed (${response.status})`
     try {
       const body = await response.json() as { detail?: string }

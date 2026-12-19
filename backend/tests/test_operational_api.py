@@ -22,9 +22,9 @@ from app.models import (
     User, UserRole,
 )
 from app.operational_api import (assign_customer_route, confirm_manifest_pickup,
-    create_packet_manifest, customer_tracking, finalize_daily_orders, get_rider_task, optimize_delivery_plan,
+    confirm_delivery, create_packet_manifest, customer_tracking, finalize_daily_orders, get_rider_task, optimize_delivery_plan,
     report_delivery_failure, upload_delivery_proof)
-from app.operational_schemas import (DeliveryFailure, FinalizationRequest, ManifestPickup, OptimizeRequest, RecoveryDecisionInput,
+from app.operational_schemas import (DeliveryConfirmation, DeliveryFailure, DeliveredItemInput, FinalizationRequest, ManifestPickup, OptimizeRequest, RecoveryDecisionInput,
     RiderAbsenceRequest, RouteAssignmentRequest)
 from app.recovery_api import decide_recovery, propose_rider_absence_recovery
 
@@ -79,6 +79,10 @@ def test_daily_finalization_is_idempotent_and_preserves_decimal_order_quantity(d
     assert result.snapshot_count == 1
     assert replay.id == result.id
     assert replay.idempotent_replay is True
+    with pytest.raises(HTTPException) as reused_key:
+        finalize_daily_orders(FinalizationRequest(service_date=date(2026, 12, 20),
+            source_system="test", idempotency_key="finalize-demo-19"), db, actor)
+    assert reused_key.value.status_code == 409
     item = db.scalar(select(OrderItem))
     assert item.quantity_amount == Decimal("0.750")
 
@@ -192,6 +196,28 @@ def test_customer_tracking_cannot_read_another_customers_order(db):
     assert tracking.latitude is None and tracking.longitude is None
     assert tracking.eta is None
     assert tracking.delivery_task_id == own_task.id
+
+
+def test_delivery_idempotency_key_cannot_replay_another_tasks_event(db):
+    rider_user = User(email="rider-key@example.invalid", full_name="Rider", password_hash="x", role="rider")
+    customer = Customer(name="Customer", address="Address")
+    db.add_all([rider_user, customer]); db.flush()
+    rider = Rider(user_id=rider_user.id)
+    first_order = Order(customer_id=customer.id, delivery_date="2026-12-19", address_snapshot="Address")
+    second_order = Order(customer_id=customer.id, delivery_date="2026-12-20", address_snapshot="Address")
+    db.add_all([rider, first_order, second_order]); db.flush()
+    first_task = DeliveryTask(order_id=first_order.id)
+    second_task = DeliveryTask(order_id=second_order.id)
+    db.add_all([first_task, second_task]); db.flush()
+    db.add(DeliveryEvent(order_id=first_order.id, delivery_task_id=first_task.id,
+        actor_user_id=rider_user.id, event_type="delivered", source_system="rider-app",
+        idempotency_key="reused-key", occurred_at=datetime.now(timezone.utc)))
+    db.commit()
+    payload = DeliveryConfirmation(idempotency_key="reused-key", occurred_at=datetime.now(timezone.utc),
+        delivered_items=[DeliveredItemInput(order_item_id="irrelevant", delivered_quantity=1, delivered_packet_count=1)])
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(confirm_delivery(second_task.id, payload, db, rider_user))
+    assert error.value.status_code == 409
 
 
 def test_rider_failed_delivery_creates_idempotent_exception_and_history(db):

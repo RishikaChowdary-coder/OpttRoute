@@ -8,7 +8,7 @@ import {
   approvePlan, assignRider, Assignment, checkApi, confirmDelivery, createProofReference,
   currentUser, decideRecovery, ExceptionItem, Facility, finalizeOrders, getAssignments, getExceptions,
   getFacilities, getOrders, getOverview, getPlans, getPositions, getRiderTask, getRiders, getRoutes,
-  getRecoveryProposals, login, optimizePlan, Order, Plan, Position, RecoveryProposal, reportDeliveryFailure, Rider, RiderTask, Role, Route as PermanentRouteRecord, sendGps, Tracking, User,
+  getRecoveryProposals, getTracking, login, optimizePlan, Order, Plan, Position, RecoveryProposal, reportDeliveryFailure, Rider, RiderTask, Role, Route as PermanentRouteRecord, sendGps, Tracking, User,
 } from './api'
 
 const roleNames: Record<Role, string> = {
@@ -359,6 +359,7 @@ function RiderWorkspace({ token }: { token: string }) {
           'X-Captured-At': new Date().toISOString() },
         body: file,
       })
+      if (response.status === 401) window.dispatchEvent(new Event('optrroute:session-expired'))
       const body = await response.json()
       if (!response.ok) throw new Error(body.detail ?? 'Proof upload failed.')
       setMessage('Proof image uploaded and recorded. Reference: ' + body.storage_reference)
@@ -429,10 +430,7 @@ function CustomerWorkspace({ token }: { token: string }) {
     if (!reference) return
     setBusy(true); setError('')
     try {
-      const response = await fetch(apiBase + '/api/v1/customer/orders/' + encodeURIComponent(reference) + '/tracking', { headers: { Authorization: 'Bearer ' + token } })
-      const body = await response.json()
-      if (!response.ok) throw new Error(body.detail ?? 'Could not load tracking.')
-      setTracking(body as Tracking)
+      setTracking(await getTracking(token, reference))
     } catch (reason) { setError(errorMessage(reason)) } finally { setBusy(false) }
   }, [token])
   function search(event?: FormEvent) { event?.preventDefault(); void refreshTracking(orderId.trim()) }
@@ -480,6 +478,15 @@ export default function App() {
   const [session, setSession] = useState<{ user: User; token: string } | null>(null)
   const [restoring, setRestoring] = useState(true)
   const navigate = useNavigate()
+  useEffect(() => {
+    const expireSession = () => {
+      sessionStorage.removeItem('optrroute-token')
+      setSession(null)
+      navigate('/sign-in', { replace: true })
+    }
+    window.addEventListener('optrroute:session-expired', expireSession)
+    return () => window.removeEventListener('optrroute:session-expired', expireSession)
+  }, [navigate])
   useEffect(() => {
     const token = sessionStorage.getItem('optrroute-token')
     if (!token) { setRestoring(false); return }

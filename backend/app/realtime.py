@@ -1,6 +1,9 @@
 """Process-local WebSocket manager with role and ownership scoped delivery."""
 from dataclasses import dataclass
+import asyncio
+import json
 import logging
+import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
@@ -30,6 +33,9 @@ class ConnectionManager:
 
     async def connect(self, client: Client):
         await client.socket.accept()
+        self.register(client)
+
+    def register(self, client: Client):
         self.clients.add(client)
 
     def disconnect(self, client: Client):
@@ -61,15 +67,29 @@ manager = ConnectionManager()
 
 @router.websocket("/api/v1/ws")
 async def operational_updates(websocket: WebSocket):
-    token = websocket.query_params.get("token")
-    if not token:
+    # Browser WebSocket APIs cannot set Authorization headers. Receive credentials in
+    # the first frame instead of the URL, which is commonly recorded in access logs.
+    await websocket.accept()
+    try:
+        first_frame = await asyncio.wait_for(websocket.receive_text(), timeout=10)
+        if len(first_frame) > 4096:
+            await websocket.close(code=4400, reason="Invalid authentication frame")
+            return
+        auth_message = json.loads(first_frame)
+        token = auth_message.get("token") if isinstance(auth_message, dict) else None
+    except (asyncio.TimeoutError, json.JSONDecodeError, RuntimeError, WebSocketDisconnect):
+        await websocket.close(code=4401, reason="Authentication required")
+        return
+    if not isinstance(token, str) or not token:
         await websocket.close(code=4401, reason="Authentication required")
         return
     try:
-        subject = decode_access_token(token).get("sub")
+        token_claims = decode_access_token(token)
+        subject = token_claims.get("sub")
+        expires_at = float(token_claims.get("exp", 0))
     except ValueError:
-        subject = None
-    if not subject:
+        subject, expires_at = None, 0
+    if not subject or expires_at <= time.time():
         await websocket.close(code=4401, reason="Invalid session")
         return
     with SessionLocal() as db:
@@ -108,11 +128,20 @@ async def operational_updates(websocket: WebSocket):
                     return
                 client.delivery_run_id = requested_run
     try:
-        await manager.connect(client)
+        manager.register(client)
         await websocket.send_json({"type": "connection.ready", "data": {"role": client.role}})
         while True:
-            # Client messages are not commands; this receives disconnects while server pushes updates.
-            await websocket.receive_text()
+            # Keep a socket alive only until the bearer token expires.
+            remaining = expires_at - time.time()
+            if remaining <= 0:
+                await websocket.close(code=4401, reason="Session expired")
+                break
+            try:
+                # Post-auth client frames are not commands. A timeout enforces token expiry.
+                await asyncio.wait_for(websocket.receive_text(), timeout=remaining)
+            except asyncio.TimeoutError:
+                await websocket.close(code=4401, reason="Session expired")
+                break
     except WebSocketDisconnect:
         pass
     except RuntimeError:

@@ -70,6 +70,8 @@ async def propose_rider_absence_recovery(run_id: str, payload: RiderAbsenceReque
         DeliveryRecoveryProposal.source_system == payload.source_system,
         DeliveryRecoveryProposal.idempotency_key == payload.idempotency_key))
     if replay:
+        if replay.delivery_run_id != run_id:
+            raise HTTPException(status_code=409, detail="Recovery proposal idempotency key was already used for another run")
         return _proposal_response(db, replay, idempotent_replay=True)
     run = db.get(DeliveryRun, run_id)
     if run is None:
@@ -319,6 +321,8 @@ async def decide_recovery(proposal_id: str, payload: RecoveryDecisionInput, db: 
         DeliveryRecoveryDecision.source_system == "dispatcher-api",
         DeliveryRecoveryDecision.idempotency_key == payload.idempotency_key))
     if prior_decision:
+        if prior_decision.proposal_id != proposal_id:
+            raise HTTPException(status_code=409, detail="Recovery decision idempotency key was already used for another proposal")
         return {"proposal_id": prior_decision.proposal_id, "decision": prior_decision.decision,
                 "idempotent_replay": True}
     proposal = db.get(DeliveryRecoveryProposal, proposal_id)

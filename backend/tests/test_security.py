@@ -32,6 +32,11 @@ def test_invalid_legacy_hash_is_rejected():
     assert verify_password_and_update("anything", "$argon2id$not-a-valid-hash") == (False, None)
 
 
+def test_pbkdf2_hash_with_unbounded_work_factor_is_rejected():
+    # Stored hashes are data inputs; a corrupt value must not trigger unbounded CPU work.
+    assert not verify_password("anything", "pbkdf2_sha256$999999999999$YWJj$YWJj")
+
+
 def test_access_token_carries_subject_and_role():
     token, expires_in = create_access_token("user-123", "dispatcher")
     claims = decode_access_token(token)

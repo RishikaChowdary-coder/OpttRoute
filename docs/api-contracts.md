@@ -53,7 +53,7 @@ The additive dairy migrations extend the original identity, customer, order, rou
 - `GET /delivery-tasks/{task_id}/proof/{proof_id}/content` (role and owner restricted)
 - `GET /customer/orders/{id}/tracking`, `GET /dispatcher/overview`, `GET /dispatcher/positions`, `GET /exceptions`
 - `POST /delivery-runs/{id}/recovery-proposals`, `POST /recovery-proposals/{id}/decision`
-- `WS /ws?token=<bearer-token>&order_id=<owned-order>` for customer updates; rider clients may include their assigned `delivery_run_id`.
+- `WS /ws?order_id=<owned-order>` for customer updates, or `WS /ws?delivery_run_id=<assigned-run>` for rider updates. Authenticate by sending `{"token":"<bearer-token>"}` as the first WebSocket frame; bearer credentials are not placed in the URL. The server closes the socket when the token expires.
 
 Route optimization requires `ROAD_ROUTING_BASE_URL` (OSRM table API) and OR-Tools. It fails closed if road distances, coordinates, provider matrices, or the solver are unavailable; it does not fall back to straight-line distance. Optimization idempotency is scoped by `source_system` and `idempotency_key`: an exact retry returns the saved plan, while reuse for a different request returns `409`. Current normal planning creates one vehicle route per permanent route; multi-rider splitting during normal planning remains incomplete. The JSON proof endpoint records an external storage reference and content hash. The proof-upload endpoint accepts JPEG/PNG bytes up to `PROOF_UPLOAD_MAX_BYTES`, validates the image signature, and stores files under `PROOF_STORAGE_DIR`. This local disk storage is for the MVP; multi-instance deployments need shared object storage. GPS positions are accepted only through authenticated rider input and are never seeded.
 

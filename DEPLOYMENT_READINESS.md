@@ -133,3 +133,5 @@ python -m app.legacy_conversion \
 ```
 
 Omit `--mapping-json` if each customer has exactly one source address. This command is staging-only; it is not a production deployment command.
+
+The QA audit, security findings and controlled rehearsal steps are maintained in `MVP_QA_AUDIT.md`, `MVP_TEST_RESULTS.md`, `SECURITY_AUDIT.md` and `DEPLOYMENT_RUNBOOK.md`. The current evidence still does not meet rehearsal entry criteria: runtime backend/database/frontend verification was blocked.

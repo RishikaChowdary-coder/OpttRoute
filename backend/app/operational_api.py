@@ -464,6 +464,9 @@ def finalize_daily_orders(payload: FinalizationRequest, db: Session = Depends(ge
         OrderFinalizationBatch.source_system == payload.source_system,
         OrderFinalizationBatch.idempotency_key == payload.idempotency_key))
     if replay:
+        if (replay.service_date != payload.service_date
+                or replay.supersedes_batch_id != payload.correction_of_batch_id):
+            raise HTTPException(status_code=409, detail="Finalization idempotency key was already used for a different request")
         count = db.scalar(select(func.count()).select_from(DailyOrderSnapshot).where(
             DailyOrderSnapshot.finalization_batch_id == replay.id)) or 0
         return FinalizationOut(id=replay.id, service_date=replay.service_date, revision_no=replay.revision_no,
@@ -840,6 +843,8 @@ async def approve_delivery_plan(plan_id: str, payload: PlanApproval, db: Session
         DeliveryPlanActivationEvent.source_system == "dispatcher-api",
         DeliveryPlanActivationEvent.idempotency_key == payload.idempotency_key))
     if previous_event:
+        if previous_event.plan_version_id != plan_id or previous_event.action != "activated":
+            raise HTTPException(status_code=409, detail="Plan approval idempotency key was already used for another plan")
         return {"plan_version_id": previous_event.plan_version_id, "action": previous_event.action, "idempotent_replay": True}
     plan = db.get(DeliveryPlanVersion, plan_id)
     if plan is None:
@@ -903,6 +908,8 @@ def assign_rider(plan_id: str, delivery_run_id: str, rider_id: str, idempotency_
     existing = db.scalar(select(PlanRiderAssignment).where(PlanRiderAssignment.source_system == "dispatcher-api",
         PlanRiderAssignment.idempotency_key == idempotency_key))
     if existing:
+        if existing.plan_version_id != plan.id or existing.delivery_run_id != run.id or existing.rider_id != rider.id:
+            raise HTTPException(status_code=409, detail="Assignment idempotency key was already used for a different assignment")
         return {"id": existing.id, "idempotent_replay": True}
     assignment = PlanRiderAssignment(plan_version_id=plan.id, delivery_run_id=delivery_run_id,
         rider_id=rider.id, source_system="dispatcher-api", idempotency_key=idempotency_key,
@@ -1110,6 +1117,8 @@ async def confirm_delivery(task_id: str, payload: DeliveryConfirmation, db: Sess
     prior = db.scalar(select(DeliveryEvent).where(DeliveryEvent.source_system == "rider-app",
         DeliveryEvent.idempotency_key == payload.idempotency_key))
     if prior:
+        if prior.delivery_task_id != task.id or prior.event_type != "delivered" or prior.actor_user_id != actor.id:
+            raise HTTPException(status_code=409, detail="Delivery idempotency key was already used for another event")
         return {"event_id": prior.id, "delivery_task_id": task.id, "idempotent_replay": True}
     context = db.execute(select(DeliveryPlanStop, DeliveryRun, DeliveryPlanVersion).join(
         DeliveryRun, DeliveryRun.id == DeliveryPlanStop.delivery_run_id).join(
@@ -1156,7 +1165,8 @@ async def confirm_delivery(task_id: str, payload: DeliveryConfirmation, db: Sess
         prior = db.scalar(select(DeliveryEvent).where(DeliveryEvent.source_system == "rider-app",
             DeliveryEvent.idempotency_key == payload.idempotency_key))
         if prior:
-            return {"event_id": prior.id, "delivery_task_id": task.id, "idempotent_replay": True}
+            if prior.delivery_task_id == task.id and prior.event_type == "delivered" and prior.actor_user_id == actor.id:
+                return {"event_id": prior.id, "delivery_task_id": task.id, "idempotent_replay": True}
         _db_error(exc)
     await manager.publish("delivery.status.updated", {"order_id": task.order_id,
         "delivery_task_id": task.id, "status": task.state, "event_id": event_row.id,
@@ -1176,7 +1186,7 @@ async def report_delivery_failure(task_id: str, payload: DeliveryFailure, db: Se
     prior = db.scalar(select(DeliveryEvent).where(DeliveryEvent.source_system == "rider-app",
         DeliveryEvent.idempotency_key == payload.idempotency_key))
     if prior:
-        if prior.delivery_task_id != task.id or prior.event_type != "delivery_failed":
+        if prior.delivery_task_id != task.id or prior.event_type != "delivery_failed" or prior.actor_user_id != actor.id:
             raise HTTPException(status_code=409, detail="Idempotency key was already used for a different delivery event")
         return {"event_id": prior.id, "delivery_task_id": task.id, "idempotent_replay": True}
     context = db.execute(select(DeliveryPlanStop, DeliveryRun, DeliveryPlanVersion).join(
@@ -1212,7 +1222,8 @@ async def report_delivery_failure(task_id: str, payload: DeliveryFailure, db: Se
         db.rollback()
         prior = db.scalar(select(DeliveryEvent).where(DeliveryEvent.source_system == "rider-app",
             DeliveryEvent.idempotency_key == payload.idempotency_key))
-        if prior and prior.delivery_task_id == task.id and prior.event_type == "delivery_failed":
+        if (prior and prior.delivery_task_id == task.id and prior.event_type == "delivery_failed"
+                and prior.actor_user_id == actor.id):
             return {"event_id": prior.id, "delivery_task_id": task.id, "idempotent_replay": True}
         _db_error(exc)
     await manager.publish("delivery.exception.reported", {"order_id": task.order_id,
@@ -1232,6 +1243,9 @@ def create_proof(task_id: str, payload: ProofInput, db: Session = Depends(get_db
     existing = db.scalar(select(DeliveryProofRecord).where(DeliveryProofRecord.source_system == "rider-app",
         DeliveryProofRecord.idempotency_key == payload.idempotency_key))
     if existing:
+        if (existing.delivery_task_id != task.id or existing.captured_by_user_id != actor.id
+                or existing.content_hash != payload.content_hash or existing.proof_type != payload.proof_type):
+            raise HTTPException(status_code=409, detail="Proof idempotency key was already used for different proof")
         return {"id": existing.id, "idempotent_replay": True}
     delivered = db.execute(select(DeliveryEvent, DeliveryPlanStop, PlanRiderAssignment).join(
         DeliveryPlanStop, DeliveryPlanStop.id == DeliveryEvent.delivery_plan_stop_id).join(
@@ -1291,7 +1305,8 @@ async def upload_delivery_proof(task_id: str, request: Request,
     existing = db.scalar(select(DeliveryProofRecord).where(DeliveryProofRecord.source_system == "rider-app",
         DeliveryProofRecord.idempotency_key == idempotency_key))
     if existing:
-        if existing.delivery_task_id != task.id or existing.content_hash != digest:
+        if (existing.delivery_task_id != task.id or existing.captured_by_user_id != actor.id
+                or existing.content_hash != digest):
             raise HTTPException(status_code=409, detail="Idempotency key was already used for different proof")
         return {"id": existing.id, "delivery_task_id": task.id, "storage_reference": existing.storage_reference,
                 "content_hash": digest, "idempotent_replay": True}
@@ -1325,7 +1340,8 @@ async def upload_delivery_proof(task_id: str, request: Request,
         duplicate = db.scalar(select(DeliveryProofRecord).where(
             DeliveryProofRecord.source_system == "rider-app",
             DeliveryProofRecord.idempotency_key == idempotency_key))
-        if duplicate and duplicate.delivery_task_id == task.id and duplicate.content_hash == digest:
+        if (duplicate and duplicate.delivery_task_id == task.id
+                and duplicate.captured_by_user_id == actor.id and duplicate.content_hash == digest):
             return {"id": duplicate.id, "delivery_task_id": task.id,
                     "storage_reference": duplicate.storage_reference, "content_hash": digest,
                     "idempotent_replay": True}
@@ -1401,7 +1417,12 @@ def customer_tracking(order_id: str, db: Session = Depends(get_db), actor: User 
             stale_seconds = int(json.loads(settings_row.value_json).get("seconds", stale_seconds))
         except (ValueError, TypeError, AttributeError):
             pass
-    stale = (now - gps.recorded_at.replace(tzinfo=timezone.utc) > timedelta(seconds=stale_seconds)) if gps else None
+    if gps:
+        recorded_at = gps.recorded_at
+        recorded_at_utc = recorded_at.astimezone(timezone.utc) if recorded_at.tzinfo else recorded_at.replace(tzinfo=timezone.utc)
+        stale = now - recorded_at_utc > timedelta(seconds=stale_seconds)
+    else:
+        stale = None
     return TrackingOut(order_id=order.id, delivery_task_id=task.id, status=task.state, rider_name=rider_name,
         latitude=gps.latitude if gps else None, longitude=gps.longitude if gps else None,
         position_recorded_at=gps.recorded_at if gps else None, position_received_at=gps.received_at if gps else None,

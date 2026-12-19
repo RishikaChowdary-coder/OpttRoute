@@ -47,25 +47,32 @@ export function useOperationalEvents(
         setRetrying(active === 0)
         const wsBase = new URL('/api/v1/ws', apiBase)
         wsBase.protocol = wsBase.protocol === 'https:' ? 'wss:' : 'ws:'
-        wsBase.searchParams.set('token', token)
         Object.entries(scope).forEach(([key, value]) => wsBase.searchParams.set(key, value))
         const socket = new WebSocket(wsBase)
         sockets.add(socket)
         socket.onopen = () => {
           if (stopped) { socket.close(); return }
-          connected = true
-          active += 1
-          setActiveSockets(active)
-          setRetrying(false)
-          retryDelay = 1000
-          // A reconnect may have missed pushes while offline; fetch current server state.
-          refreshRef.current()
+          // Keep the bearer token out of the URL, which may be logged by a proxy.
+          socket.send(JSON.stringify({ token }))
         }
         socket.onmessage = message => {
           if (stopped) return
           try {
             const event = JSON.parse(message.data) as OperationalEvent
             if (!event || typeof event.type !== 'string' || !event.data) return
+            if (event.type === 'connection.ready') {
+              if (!connected) {
+                connected = true
+                active += 1
+                setActiveSockets(active)
+                setRetrying(false)
+                retryDelay = 1000
+                // A reconnect may have missed pushes while offline; fetch current server state.
+                refreshRef.current()
+              }
+              return
+            }
+            if (!connected) return
             if (REFRESH_EVENTS.has(event.type)) {
               eventRef.current(event)
               refreshRef.current()
@@ -74,9 +81,10 @@ export function useOperationalEvents(
             // Ignore malformed frames and keep the connection available for later updates.
           }
         }
-        socket.onclose = () => {
+        socket.onclose = event => {
           sockets.delete(socket)
           if (stopped) return
+          if (event.code === 4401) window.dispatchEvent(new Event('optrroute:session-expired'))
           if (connected) {
             connected = false
             active = Math.max(0, active - 1)
