@@ -4,9 +4,10 @@
 
 | Check | Result |
 |---|---|
-| `python3 -m compileall -q backend/app backend/migrations backend/tests` | Passed before final QA edits; rerun after edits is pending below. |
-| AST parse of backend app, migrations and tests | Passed before final QA edits; rerun after edits is pending below. |
-| `git diff --check` | Passed before final QA edits; rerun after edits is pending below. |
+| `python3 -m compileall -q backend/app backend/migrations backend/tests` | Passed after final source edits. |
+| AST parse of backend app, migrations and tests | Passed; 39 Python files parsed after final source edits. |
+| `git diff --check` | Passed after final edits. |
+| Compose YAML isolation check | Passed: YAML parses, uses a uniquely named QA project/volume, and has no external network. |
 | `python3 -m pytest -q` | **Not executed:** Python reports `No module named pytest`. |
 | `npm run build` | **Not executed:** Windows npm launcher reports WSL 1 unsupported and cannot locate Node.js. |
 | PostgreSQL disposable integration | **Not executed:** Podman runtime socket is not writable/available; `psql` is absent. |
@@ -16,7 +17,7 @@ Static checks are not behavioral tests. No new or existing runtime test is repor
 
 ## Test inventory
 
-The repository currently contains 50 `test_*` functions across backend test modules (including 3 opt-in PostgreSQL tests); OR-Tools cases skip if OR-Tools is missing. `test_end_to_end.py` marks its workflow test skipped on the documented Python 3.14 ASGI/threadpool issue. Test inventory is not test execution.
+The repository currently contains 52 `test_*` functions across backend test modules (including 3 opt-in PostgreSQL tests); OR-Tools cases skip if OR-Tools is missing. `test_end_to_end.py` marks its workflow test skipped on the documented Python 3.14 ASGI/threadpool issue. Test inventory is not test execution.
 
 ## Reproducible checks in supported environment
 
@@ -46,4 +47,4 @@ npm ci
 npm run build
 ```
 
-PostgreSQL conversion needs additional tests after the archive-import test, including converter invocation, row-count/ledger comparison, archive checksum before/after, FK validation and same-config retry. The current added converter test is in `tests/test_legacy_migration.py` and can run against disposable SQLite; it is not yet proven by execution.
+The converter now has focused SQLite tests for successful promotion/replay, duplicate customer/date blocking, conflict rollback and archive preservation, plus an opt-in disposable PostgreSQL conversion assertion in `tests/test_postgres_compatibility.py`. These tests are not yet proven by execution.

@@ -109,7 +109,8 @@ def test_disposable_postgres_legacy_archive_import_preserves_source_and_login(mo
     from alembic.config import Config
     from pwdlib import PasswordHash
     from app.legacy_migration import migrate_legacy_archive
-    from app.models import LegacyRecordArchive, User
+    from app.legacy_conversion import convert_archived_operational_data
+    from app.models import Customer, DailyOrderSnapshot, DeliveryTask, LegacyRecordArchive, Order, User
     from sqlalchemy.orm import Session
     from test_legacy_migration import make_source
     from app.security import verify_password
@@ -133,12 +134,19 @@ def test_disposable_postgres_legacy_archive_import_preserves_source_and_login(mo
     migration_id = str(uuid.uuid4())
     result = migrate_legacy_archive(source_engine, target_engine, migration_id)
     assert result["status"] == "completed"
+    conversion = convert_archived_operational_data(target_engine, migration_id)
+    assert conversion["status"] == "completed"
+    assert conversion["by_source_table"]["orders"] == {"converted": 1, "blocked": 0}
     with Session(target_engine) as db:
         user = db.get(User, "17")
         assert user.email == "dispatcher@example.com"
         assert user.password_hash == legacy_password_hash
         assert verify_password("migration-fixture-password", user.password_hash)
         assert db.query(LegacyRecordArchive).filter_by(migration_run_id=migration_id).count() == result["total_rows"]
+        assert db.get(Customer, "31").latitude is None
+        assert db.get(Order, "41").status == "delivered"
+        assert db.query(DeliveryTask).filter_by(order_id="41").one().state == "completed"
+        assert db.query(DailyOrderSnapshot).filter_by(order_id="41").count() == 1
     with source_engine.connect() as connection:
         counts_after = {
             name: connection.execute(text(f'SELECT count(*) FROM "{name}"')).scalar_one()

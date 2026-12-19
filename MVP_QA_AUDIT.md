@@ -30,6 +30,7 @@ Audit date: 2026-12-19. Scope: current safe copy `/tmp/OpttRoute-safe-work`; sou
 3. PBKDF2 hash verification now rejects oversized encodings, malformed salt/digest sizes, and work factors outside 100,000–2,000,000 rounds to prevent corrupt stored values from causing unbounded CPU work. A regression test covers extreme iteration values.
 4. GPS staleness calculation now normalizes timezone-aware device timestamps to UTC rather than replacing the timezone and changing the instant.
 5. Idempotency key reuse now returns 409 when the key belongs to a different finalization, plan activation, rider assignment, delivery task/actor, proof payload/task/actor, recovery run, or recovery proposal. Regression tests added for finalization and delivery key reuse.
+6. Compose no longer connects to the legacy external `optroute_default` network or its `db` service. It now defines a uniquely named QA Postgres service/volume and localhost API port to prevent accidental live database use.
 
 ## Data and migration risks
 
@@ -43,6 +44,7 @@ Audit date: 2026-12-19. Scope: current safe copy `/tmp/OpttRoute-safe-work`; sou
 
 - Frontend uses authenticated API requests, session-scoped token storage, loading/error/empty states, opt-in real device geolocation and Leaflet maps. The map requires OpenStreetMap tile network access. Session storage remains readable to same-origin JavaScript, so XSS prevention is important.
 - No static mock API fallback was found in the role screens inspected. `seed_demo.py` explicitly labels its synthetic facility/customer/polygon/product records and does not create GPS or delivery status events.
+- The repository Compose setup previously referenced the existing `optroute_default` network and development database credentials. It now declares a separate `optroute-safe-qa` PostgreSQL service/volume, has no external network, and binds API port 18000 on localhost; YAML isolation was parsed statically, but no container was started.
 - Runtime rendering, TypeScript compilation, API connectivity and responsive browser behavior were not verified.
 - Current container reports Python 3.14; pytest and project packages are absent. Podman cannot access its runtime socket, `psql` is absent, and Node/npm reports WSL 1 unsupported.
 

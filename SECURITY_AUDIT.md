@@ -17,6 +17,7 @@ Audit scope is source inspection in `/tmp/OpttRoute-safe-work`; no runtime penet
 ## Fixes made
 
 - WebSocket credentials were previously sent as `?token=` and could be captured in request URLs/logs. Authentication now occurs in the first WebSocket data frame. WebSockets are bounded by a 10-second auth-frame timeout and JWT expiry. A test was added but not executed.
+- The prior Compose file joined the external `optroute_default` network. It now uses a uniquely named QA project/database volume and a private project network so the QA API cannot resolve that old database service by default.
 - PBKDF2 iteration values were accepted without an upper bound. Verification now rejects oversized/malformed encodings and unreasonable work factors. A test was added but not executed.
 - Several idempotent replay paths returned success for a key used on a different task, actor, plan, proof, or recovery request. Conflicts now return 409; focused tests were added for delivery and finalization key reuse but not executed.
 - Aware GPS timestamps were previously compared after forcibly replacing the timezone. Staleness calculation now converts aware values to UTC.
@@ -27,7 +28,7 @@ Audit scope is source inspection in `/tmp/OpttRoute-safe-work`; no runtime penet
 1. **No login rate limiting or lockout is implemented.** Add rate limiting at a trusted gateway or API layer before external exposure.
 2. **JWTs live in `sessionStorage`**, accessible to same-origin JavaScript. Use a strong CSP, avoid unsafe HTML, and consider a backend-for-frontend/HttpOnly-cookie design for a broader production security review.
 3. **WebSocket broadcasts are process-local.** Multi-worker instances will not share events and role revocation does not close a socket until token expiry. Use shared pub/sub and revocation/session policy before horizontal scaling.
-4. **Default configuration is development-oriented.** Production must set a unique secret, `APP_ENV=production`, exact CORS origins, TLS/database TLS, private durable proof storage, secure backups and restricted network access. Compose currently labels its API environment `development`; it is local-only and must be overridden before any rehearsal.
+4. **Default configuration is development-oriented.** Production must set a unique secret, `APP_ENV=production`, exact CORS origins, TLS/database TLS, private durable proof storage, secure backups and restricted network access. The QA Compose file no longer joins the old external `optroute_default` network; it creates its own named PostgreSQL volume and binds the API on localhost port 18000. Use it only as a disposable local stack.
 5. **Proof external references are metadata only.** The system does not verify external provider URLs or retrieve external content. Local disk storage is not shared/durable across replicas.
 6. **No dependency audit, SAST, DAST, browser XSS assessment, token revocation test, or runtime authorization matrix was executed.**
 7. **Hub inspector privileges need business confirmation.** Several manager endpoints are shared with dispatcher; only selected operations are dispatcher-only.

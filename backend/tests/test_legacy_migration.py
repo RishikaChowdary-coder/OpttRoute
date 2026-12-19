@@ -275,6 +275,57 @@ def test_operational_conversion_promotes_safe_orders_and_preserves_archive_and_e
     target.dispose()
 
 
+def test_operational_conversion_blocks_all_duplicate_customer_date_orders(tmp_path):
+    from app.legacy_conversion import convert_archived_operational_data
+    from app.models import LegacyOperationalConversionRecord, Order
+
+    source = make_source(tmp_path / "legacy.db", [])
+    with source.begin() as connection:
+        connection.execute(text("""
+            INSERT INTO orders (id, customer_id, address_id, delivery_date, slot_id,
+                assigned_warehouse_id, status, snapshot_address_text)
+            VALUES (99, 31, 32, '2026-01-02', 33, 5, 'planned', 'Legacy address')
+        """))
+        connection.execute(text("""
+            INSERT INTO order_lines (id, order_id, product_id, product_name_snapshot, quantity, unit_snapshot)
+            VALUES (100, 99, 7, 'Milk', 1, 'bottle')
+        """))
+    target = make_target(tmp_path / "optroute_migration_test.db")
+    migration_id = str(uuid.uuid4())
+    archive = migrate_legacy_archive(source, target, migration_id)
+    result = convert_archived_operational_data(target, migration_id)
+    assert result["by_source_table"]["orders"] == {"converted": 0, "blocked": 2}
+    with Session(target) as db:
+        assert db.query(Order).count() == 0
+        blocked_orders = db.query(LegacyOperationalConversionRecord).filter_by(
+            conversion_run_id=result["conversion_run_id"], source_table="orders", conversion_status="blocked").count()
+        assert blocked_orders == 2
+        assert db.query(LegacyRecordArchive).filter_by(migration_run_id=migration_id).count() == archive["total_rows"]
+    source.dispose()
+    target.dispose()
+
+
+def test_operational_conversion_conflict_rolls_back_without_touching_archive(tmp_path):
+    from app.legacy_conversion import LegacyConversionError, convert_archived_operational_data
+    from app.models import Customer, LegacyOperationalConversionRun, Product
+
+    source = make_source(tmp_path / "legacy.db", [])
+    target = make_target(tmp_path / "optroute_migration_test.db")
+    migration_id = str(uuid.uuid4())
+    archive = migrate_legacy_archive(source, target, migration_id)
+    with Session(target) as db:
+        db.add(Product(id="existing-product", sku="MILK-1", name="Conflict", quantity_unit="bottle"))
+        db.commit()
+    with pytest.raises(LegacyConversionError, match="Product ID or SKU conflicts"):
+        convert_archived_operational_data(target, migration_id)
+    with Session(target) as db:
+        assert db.query(Customer).count() == 0
+        assert db.query(LegacyOperationalConversionRun).count() == 0
+        assert db.query(LegacyRecordArchive).filter_by(migration_run_id=migration_id).count() == archive["total_rows"]
+    source.dispose()
+    target.dispose()
+
+
 def test_duplicate_casefold_emails_roll_back_all_imported_rows(tmp_path):
     base = {"password_hash": "unchanged-hash", "role": "dispatcher", "display_name": "User",
             "active": True, "created_at": datetime(2026, 1, 1, tzinfo=timezone.utc)}
