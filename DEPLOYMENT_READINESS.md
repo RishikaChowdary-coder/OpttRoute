@@ -15,10 +15,10 @@
 ## Not implemented / not ready
 
 - The second-stage converter now has source code for products, resolvable customer/rider profiles, orders, items, daily snapshots, stable tasks and actual legacy stop events. It records converted/blocked outcomes and preserves the archive. This conversion has not been executed or runtime-tested in this environment.
-- Current customer/rider profiles are not imported, so customer/rider accounts need an approved profile conversion before their role APIs can work.
+- The converter supports customers with a selected legacy address and riders linked to imported rider-role users, but it has not been executed; converted customers without real coordinates cannot be routed, and riders have no active legacy delivery-run assignment.
 - There is no approved warehouse/facility or permanent-route crosswalk. A legacy daily `plan_route` is not assumed to be a permanent route.
 - Legacy has no address coordinates, actual GPS position history, proof-of-delivery table, or exceptions table in the audited model. None are invented.
-- Product packet conversion, customer/date order conflicts, legacy status conversion, historic plan/task/event linking, and facility/route mappings remain blocked pending operational decisions.
+- Product packet conversion remains unknown; customer/date duplicates are explicitly blocked; historical nonterminal statuses map to received while source status remains preserved; legacy stop events can link to a stable task but retain source plan/stop context in event details. Facility/permanent-route/current-plan crosswalks remain blocked.
 - The importer stores the full source schema manifest and strictly checks tables/columns, PK shape/type, FK graph and source FK references. It does not hard-enforce every legacy check/index/type definition. Full PostgreSQL verification remains required.
 - Existing access tokens remain valid only if JWT key and claim behavior are deliberately kept compatible. Password login continuity is handled separately.
 
@@ -26,7 +26,7 @@
 
 No backend test or frontend build for the current changes has been reported as passed. In this environment:
 
-- Python `compileall`, AST parsing, and `git diff --check` passed after the importer/test edits.
+- Python `compileall`, AST parsing of 39 Python files, `git diff --check`, and a YAML/isolation parse of Compose passed after the QA edits.
 - A static AST cross-check against the old Git model passed: 23 tables, 168 columns, and 41 FK edges match the strict source signature.
 - `pytest` is not installed. Installing dependencies failed because package index DNS/network access is unavailable.
 - Podman cannot access its runtime socket (`/run/user/1000/libpod` is read-only); PostgreSQL and disposable database tests were not run.
