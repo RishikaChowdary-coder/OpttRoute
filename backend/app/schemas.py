@@ -37,4 +37,3 @@ class UserResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     database: str
-

@@ -973,4 +973,3 @@ class LegacyOperationalConversionRecord(Base):
     target_table: Mapped[str | None] = mapped_column(String(120))
     target_pk: Mapped[str | None] = mapped_column(String(160))
     reason: Mapped[str] = mapped_column(Text, nullable=False)
-

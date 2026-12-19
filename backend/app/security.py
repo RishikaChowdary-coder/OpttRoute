@@ -82,4 +82,3 @@ def decode_access_token(token: str) -> dict:
         return jwt.decode(token, get_settings().jwt_secret_key, algorithms=[ALGORITHM])
     except InvalidTokenError as exc:
         raise ValueError("Invalid or expired access token") from exc
-

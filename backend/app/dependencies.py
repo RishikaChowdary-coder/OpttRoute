@@ -44,4 +44,3 @@ def require_roles(*roles: UserRole) -> Callable:
         return user
 
     return role_guard
-

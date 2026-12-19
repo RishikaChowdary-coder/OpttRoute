@@ -82,4 +82,3 @@ def test_dispatcher_password_reset_updates_existing_user_only(tmp_path, monkeypa
     with pytest.raises(LookupError):
         reset_cli.reset_password("missing@example.com", "new-dispatcher-password", required_dialect="sqlite")
     engine.dispose()
-

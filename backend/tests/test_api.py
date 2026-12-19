@@ -148,4 +148,3 @@ def test_dispatcher_can_provision_a_role_account():
         )
         assert created.role == UserRole.RIDER.value
         assert created.password_hash != "another-long-password"
-
