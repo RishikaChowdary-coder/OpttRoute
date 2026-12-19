@@ -1,0 +1,15 @@
+.git
+.env
+.venv
+__pycache__
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+node_modules
+frontend/node_modules
+backend/.venv
+backend/.env
+backend/uploads
+backend/.pytest_cache
+.pytest_cache
